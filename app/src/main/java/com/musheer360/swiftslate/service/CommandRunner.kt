@@ -8,6 +8,7 @@ import com.musheer360.swiftslate.api.ApiError
 import com.musheer360.swiftslate.api.ApiException
 import com.musheer360.swiftslate.api.GeminiClient
 import com.musheer360.swiftslate.api.ImageInput
+import com.musheer360.swiftslate.api.LinkReader
 import com.musheer360.swiftslate.api.SearchMode
 import com.musheer360.swiftslate.api.OpenAICompatibleClient
 import com.musheer360.swiftslate.manager.BellMemory
@@ -21,6 +22,8 @@ import com.musheer360.swiftslate.ping.Reminders
 import com.musheer360.swiftslate.provider.Providers
 import com.musheer360.swiftslate.provider.Transport
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 sealed interface CommandOutcome {
     data class Success(val text: String) : CommandOutcome
@@ -104,6 +107,11 @@ suspend fun runTextCommand(
         if (attentionPing) instruction += "\n\n" + Keepsakes.ATTENTION_PING
         if (block.isEmpty()) instruction else block + "Instruction: " + instruction
     } else prompt
+    // A link in a talking command gets opened and read, so the model sees the real page
+    // instead of guessing. Ping's check-ins (allowWebSearch = false) skip it.
+    val sendText = if (answerMode && allowWebSearch) {
+        withContext(Dispatchers.IO) { LinkReader.attachPages(text) }
+    } else text
     val useStructuredOutput = System.currentTimeMillis() -
         prefs.getLong(PrefKeys.STRUCTURED_OUTPUT_DISABLED_AT, 0L) > STRUCTURED_OUTPUT_RETRY_MS
 
@@ -127,16 +135,16 @@ suspend fun runTextCommand(
 
         val result = when (provider.transport) {
             Transport.OPENAI_COMPAT -> openAIClient.generate(
-                fullPrompt, text, key, model, temperature, endpoint,
+                fullPrompt, sendText, key, model, temperature, endpoint,
                 useJsonObjectMode = provider.useJsonObjectMode(useStructuredOutput),
                 extraParams = provider.reasoningParams(model),
                 searchMode = if (webSearch) provider.searchMode(model) else SearchMode.NONE,
                 answerMode = answerMode, forceSearch = forceSearch, image = image)
             Transport.ANTHROPIC_NATIVE -> anthropicClient.generate(
-                fullPrompt, text, key, model, temperature,
+                fullPrompt, sendText, key, model, temperature,
                 webSearch = webSearch, answerMode = answerMode, image = image)
             Transport.GEMINI_NATIVE -> geminiClient.generate(
-                fullPrompt, text, key, model, temperature, useStructuredOutput,
+                fullPrompt, sendText, key, model, temperature, useStructuredOutput,
                 thinkingLevel = provider.thinkingLevel(model),
                 webSearch = webSearch, answerMode = answerMode, image = image)
         }
