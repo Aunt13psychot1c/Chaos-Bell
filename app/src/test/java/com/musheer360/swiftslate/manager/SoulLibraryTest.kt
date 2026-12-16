@@ -27,7 +27,7 @@ class SoulLibraryTest {
     @Test
     fun the_four_ready_made_souls_ship_in_the_app() {
         assertEquals(listOf("bell", "mary", "jake", "stan"), souls.regular.map { it.id })
-        assertEquals(listOf("goddess"), souls.vault.map { it.id })
+        assertEquals(listOf("alpaca", "goddess"), souls.vault.map { it.id })
         assertEquals(setOf("emoji", "serious", "chaos"), souls.knobs.keys)
     }
 
@@ -93,8 +93,14 @@ class SoulLibraryTest {
         assertFalse(souls.choices().contains("goddess"))
         m.activeSoul = "goddess"
         assertTrue(souls.soulText(m).isNotBlank())
-        // The vault ALPACA impostor is gone for good; the real one lives on the shelf.
-        assertEquals(null, souls.find("alpaca"))
+        // The real ALPACA (Alfred Steven Bundy) is back in the vault, Easter egg and all.
+        assertEquals(SoulLibrary.Switch.Change("alpaca", "low"), souls.resolve("alpaca low", m))
+        assertFalse(souls.choices().contains("alpaca"))
+        m.activeSoul = "alpaca"
+        val alpaca = souls.soulText(m)
+        assertTrue(alpaca.contains("Alfred Steven Bundy"))
+        assertTrue(alpaca.contains("Easter egg, keep it hidden"))
+        assertTrue(alpaca.contains("sincerely asks for respect"))
     }
 
     @Test
