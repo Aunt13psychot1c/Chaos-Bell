@@ -7,7 +7,11 @@ val baseVersion = "1.0"
 
 android {
     namespace = "com.musheer360.swiftslate"
-    compileSdk = 37
+        compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "com.aunt13psychot1c.bell"
