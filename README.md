@@ -6,7 +6,11 @@
 <p align="center"><code>Ch40s B311</code></p>
 <p align="center">
   <a href="https://github.com/Aunt13psychot1c/Chaos-Bell/actions/workflows/build-my-apk.yml">
-![Now with vision](https://img.shields.io/badge/CHAOS_BELL-NOW_WITH_VISION-1e90ff?style=for-the-badge&labelColor=ffffff) 
+
+![Virtual cash only](https://img.shields.io/badge/CASH-VIRTUAL_ONLY-24c98d?style=for-the-badge)
+![Now with vision](https://img.shields.io/badge/CHAOS_BELL-NOW_WITH_VISION-1e90ff?style=for-the-badge)
+
+&labelColor=ffffff) 
 <img src="https://github.com/Aunt13psychot1c/Chaos-Bell/actions/workflows/build-my-apk.yml/badge.svg" alt="Build My APK"></a>
 </p>
 <p align="center"><b>AI in a box for Android. Type a command anywhere you type, and Bell answers.</b></p>
