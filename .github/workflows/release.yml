@@ -3,7 +3,8 @@ name: Release Chaos Bell
 # Builds the real Chaos Bell (not the preview), signs it with Aunt13's permanent key,
 # and puts a plain .apk on the Releases page so people can download it in one tap.
 #
-# Start it two ways:
+# Start it three ways:
+#   - any change to the app on main (code, gradle files or the VERSION file)
 #   - Actions > Release Chaos Bell > Run workflow
 #   - or push a tag that starts with "v" (like v1.0.1)
 #
@@ -14,6 +15,15 @@ on:
   workflow_dispatch:
   push:
     tags: ['v*']
+    branches: [main]
+    # Only app changes cut a release, so a README edit doesn't make a new APK.
+    paths:
+      - 'app/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle/**'
+      - 'gradle.properties'
+      - 'VERSION'
 
 permissions:
   contents: write
