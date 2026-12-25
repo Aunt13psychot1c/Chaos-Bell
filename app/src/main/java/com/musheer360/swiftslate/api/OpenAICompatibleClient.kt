@@ -381,6 +381,10 @@ class OpenAICompatibleClient {
         }
         val firstMsg = first.exceptionOrNull()?.message.orEmpty()
         if (first.isFailure && firstMsg.startsWith("HTTP_4") && firstMsg.contains("tool", ignoreCase = true)) return null
+        // Some servers (Cloudflare Workers AI with models that can't call tools) refuse the
+        // search tools with a plain 400 that never says "tool". Run the command without
+        // search instead of failing it.
+        if (first.isFailure && (firstMsg.startsWith("HTTP_400") || firstMsg.startsWith("HTTP_422"))) return null
 
         val request = first.getOrNull()?.searchRequest ?: return first
 

@@ -198,6 +198,14 @@ class ApiClientUtilsTest {
     // --- extractApiErrorMessage / extractSigninUrl ---
 
     @Test
+    fun extractApiErrorMessage_readsCloudflareErrorsArray() {
+        assertEquals(
+            "AiError: Bad input",
+            ApiClientUtils.extractApiErrorMessage("""{"errors":[{"message":"AiError: Bad input","code":5006}],"success":false}""")
+        )
+    }
+
+    @Test
     fun extractApiErrorMessage_readsNestedOpenAIShape() {
         assertEquals(
             "Invalid API key",

@@ -128,7 +128,9 @@ internal object ApiClientUtils {
             when (val err = errorJson.opt("error")) {
                 is String -> err
                 is JSONObject -> err.optString("message", "")
-                else -> ""
+                // Cloudflare Workers AI puts its reason in {"errors":[{"message":...}]}.
+                // Missing it left every Cloudflare refusal as a bare "Bad request".
+                else -> errorJson.optJSONArray("errors")?.optJSONObject(0)?.optString("message", "") ?: ""
             }
         } catch (_: Exception) {
             ""
