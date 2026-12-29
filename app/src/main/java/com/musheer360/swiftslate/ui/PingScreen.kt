@@ -401,3 +401,65 @@ fun PingScreen(onClose: () -> Unit) {
         }
     }
 }
+@Composable
+private fun Section(title: String, content: @Composable () -> Unit) {
+    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            content()
+        }
+    }
+}
+
+/** One soul to pick: lit up when it's the one talking. */
+@Composable
+private fun SoulOption(title: String, tagline: String, selected: Boolean, onClick: () -> Unit) {
+    val content: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth()) {
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            if (tagline.isNotBlank()) Text(tagline, fontSize = 13.sp)
+        }
+    }
+    if (selected) Button(onClick = onClick, modifier = Modifier.fillMaxWidth()) { content() }
+    else OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) { content() }
+}
+
+/**
+ * Low / middle / high as three buttons. [selected] is "low", "middle", "high" or null. With
+ * [allowOff], tapping the lit one again hands back null (switched off).
+ */
+@Composable
+private fun LevelRow(labels: List<String>, selected: String?, allowOff: Boolean = false, onPick: (String?) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        SoulLibrary.LEVELS.forEachIndexed { i, level ->
+            val lit = selected == level
+            val click = { onPick(if (lit && allowOff) null else level) }
+            val pad = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+            val text: @Composable () -> Unit = {
+                Text(labels.getOrElse(i) { level }, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 2)
+            }
+            if (lit) Button(onClick = click, contentPadding = pad, modifier = Modifier.weight(1f)) { text() }
+            else OutlinedButton(onClick = click, contentPadding = pad, modifier = Modifier.weight(1f)) { text() }
+        }
+    }
+}
+
+@Composable
+private fun Hint(text: String) {
+    Text(text, fontSize = 14.sp, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+private fun label(minutes: Int) = when {
+    minutes < 60 -> "$minutes minutes"
+    minutes == 60 -> "hour"
+    else -> "${minutes / 60} hours"
+}
+
+private fun hour(h: Int) = when (h) {
+    0, 24 -> "midnight"
+    12 -> "noon"
+    in 1..11 -> "$h AM"
+    else -> "${h - 12} PM"
+}
+
+private fun time(millis: Long) = SimpleDateFormat("EEE MMM d, h:mm a", Locale.US).format(Date(millis))
