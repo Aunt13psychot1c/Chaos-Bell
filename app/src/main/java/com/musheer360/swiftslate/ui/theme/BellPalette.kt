@@ -9,8 +9,8 @@ import androidx.compose.ui.graphics.Color
 /**
  * Bell's color choices. Each one is an accent color laid over the normal light or dark
  * background: it paints buttons, links, sliders and the selected tab. Every accent comes in
- * two shades, a deeper one that reads on the light background and a softer one that reads on
- * the dark background. All of them are matte on purpose, no neon.
+ * two shades: a bold one that reads on the light background and a lighter one that reads on
+ * the dark background. Davi's rainbow, in ROY G BIV order (Gold stands in for yellow).
  *
  * The picker shows only the color itself. [displayName] is never drawn; it is what a screen
  * reader says for each swatch.
@@ -26,11 +26,13 @@ enum class BellPalette(
     val swatch: Color
 ) {
     CLASSIC("classic", "Classic", null, null, Color(0xFF141414)),
-    BRASS("brass", "Gold", Color(0xFF8C6D2C), Color(0xFFC9A55A), Color(0xFFB8954A)),
-    COPPER("copper", "Orange", Color(0xFF9A4F27), Color(0xFFD0784A), Color(0xFFB5653A)),
-    OXBLOOD("oxblood", "Red", Color(0xFF7A1F2B), Color(0xFFC0505E), Color(0xFF7A1F2B)),
-    OLIVE("olive", "Green", Color(0xFF5C5C2E), Color(0xFFA3A35E), Color(0xFF6B6B3A)),
-    MAUVE("mauve", "Pink", Color(0xFF8A5577), Color(0xFFC49AB5), Color(0xFFB07A9A));
+    OXBLOOD("oxblood", "Red", Color(0xFFC71028), Color(0xFFFF617D), Color(0xFFFF617D)),
+    COPPER("copper", "Orange", Color(0xFFFF5A00), Color(0xFFFF8D54), Color(0xFFFF8D54)),
+    BRASS("brass", "Gold", Color(0xFFF4AA00), Color(0xFFFFC95D), Color(0xFFFFC95D)),
+    OLIVE("olive", "Green", Color(0xFF00381B), Color(0xFF4B8661), Color(0xFF4B8661)),
+    BLUE("blue", "Blue", Color(0xFF0016FF), Color(0xFF3F7BF9), Color(0xFF3F7BF9)),
+    PURPLE("purple", "Purple", Color(0xFF7700FF), Color(0xFFC082FF), Color(0xFFC082FF)),
+    MAUVE("mauve", "Pink", Color(0xFFFF009C), Color(0xFFFF7CC8), Color(0xFFFF7CC8));
 
     companion object {
         fun fromId(id: String?): BellPalette = entries.firstOrNull { it.id == id } ?: CLASSIC
