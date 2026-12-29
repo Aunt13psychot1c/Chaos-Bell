@@ -371,5 +371,33 @@ fun PingScreen(onClose: () -> Unit) {
                     log.forEach { e ->
                         Column(Modifier.padding(vertical = 4.dp)) {
                             Text("${e.status.badge} ${time(e.time)}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                                color = if (e.status == PingStore.Status.FAIL) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(e.text, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfa
+                      
+          color = if (e.status == PingStore.Status.FAIL) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(e.text, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+                                                    }
+                    }
+                }
+
+                Section("⏰ Reminders") {
+                    Hint("Ask Bell in Chat or with ?talk, like \"remind me at 3pm to take my meds\". She'll pop up a notification then.")
+                    if (reminders.isEmpty()) Hint("No reminders set.")
+                    reminders.forEach { r ->
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.weight(1f)) {
+                                Text(time(r.atMillis), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                                Text(r.text, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+                            }
+                            TextButton(onClick = { PingScheduler.cancelReminder(context, r.id); refresh++ }) { Text("🗑️") }
+                        }
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = onClose,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                ) { Text("Close") }
+            }
+        }
+    }
+}
