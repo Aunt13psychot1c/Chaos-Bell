@@ -337,3 +337,39 @@ fun PingScreen(onClose: () -> Unit) {
                     Slider(
                         value = intervalIndex.toFloat(),
                         onValueChange = { intervalIndex = it.toInt() },
+                        onValueChangeFinished = { store.intervalMinutes = INTERVALS[intervalIndex]; PingScheduler.apply(context) },
+                        valueRange = 0f..(INTERVALS.size - 1).toFloat(),
+                        steps = INTERVALS.size - 2
+                    )
+                    Text("Active hours: ${hour(startHour.toInt())} to ${hour(endHour.toInt())}", fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
+                    RangeSlider(
+                        value = startHour..endHour,
+                        onValueChange = { startHour = it.start; endHour = it.endInclusive },
+                        onValueChangeFinished = { store.startHour = startHour.toInt(); store.endHour = endHour.toInt() },
+                        valueRange = 0f..24f,
+                        steps = 23
+                    )
+                    Hint("Each check-in uses your AI key once, like one ?talk. Android may run it a few minutes late to save battery.")
+                    OutlinedTextField(
+                        value = prompt,
+                        onValueChange = { prompt = it.take(PingStore.MAX_PROMPT_CHARS); store.prompt = prompt },
+                        label = { Text("What a check-in tells Bell") },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { store.prompt = ""; prompt = store.prompt }) { Text("Reset to default") }
+                    }
+                    Button(
+                        onClick = { PingScheduler.runNow(context); refresh++ },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                    ) { Text("🔔 Check in now (test it)") }
+                }
+
+                Section("📜 What check-ins did") {
+                    if (log.isEmpty()) Hint("Nothing yet. Tap Check in now to try it.")
+                    log.forEach { e ->
+                        Column(Modifier.padding(vertical = 4.dp)) {
+                            Text("${e.status.badge} ${time(e.time)}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                                color = if (e.status == PingStore.Status.FAIL) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(e.text, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfa
