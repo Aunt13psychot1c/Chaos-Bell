@@ -5,8 +5,10 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.musheer360.swiftslate.api.GeminiClient
 import com.musheer360.swiftslate.api.OpenAICompatibleClient
+import com.musheer360.swiftslate.manager.BellMemory
 import com.musheer360.swiftslate.manager.BellPause
 import com.musheer360.swiftslate.manager.KeyManager
+import com.musheer360.swiftslate.manager.SoulLibrary
 import com.musheer360.swiftslate.service.CommandOutcome
 import com.musheer360.swiftslate.service.runTextCommand
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +50,9 @@ class PingWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 recentlySaid.forEach { append("- ").append(it.text).append('\n') }
             }
         }
-
+        // Whoever is on writes this check-in, so their name goes on the notification.
+        val who = try { SoulLibrary.load(ctx).displayName(BellMemory(ctx)) } catch (_: Exception) { "Bell" }
+        
         val outcome = try {
             runTextCommand(
                 context = ctx,
@@ -71,7 +75,7 @@ class PingWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 if (reply.isEmpty() || reply.contains(PingStore.OK_WORD)) {
                     store.addLog(PingStore.Entry(now, PingStore.Status.OK, "All good, nothing to say."))
                 } else {
-                    PingScheduler.notify(ctx, "🔔 Bell", reply)
+                                        PingScheduler.notify(ctx, "🔔 $who", reply)
                     store.addLog(PingStore.Entry(now, PingStore.Status.SAID, reply))
                 }
             }
