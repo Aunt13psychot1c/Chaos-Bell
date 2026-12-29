@@ -452,7 +452,7 @@ private fun ChatCard(
             state.chat.forEach { turn ->
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    text = if (turn.fromUser) "You" else "Bell",
+                    text = if (turn.fromUser) "You" else turn.who.ifEmpty { "Bell" },
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = if (turn.fromUser) MaterialTheme.colorScheme.primary
