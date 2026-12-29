@@ -296,8 +296,7 @@ fun SettingsScreen(commandManager: CommandManager, prefs: SharedPreferences, key
                     }
                     // Reads Bell's backups (commands + memory) and older command-only ones.
                     val (commandsJson, memoryJson) = try { BellBackup.parse(json) } catch (_: Exception) { json to null }
-                    if (commandManager.importCommands(commandsJson)) {
-                        memoryJson?.let { withContext(Dispatchers.IO) { bellMemory.import(it) } }
+                    if (commandManager.importCommands(commandsJson)) {                        memoryJson?.let { withContext(Dispatchers.IO) { bellMemory.import(it); bellMemory.noteSwap(com.musheer360.swiftslate.manager.SoulLibrary.load(context).displayName(bellMemory), "loaded a backup") } }
                         backupMessage = importSuccessMsg
                         backupSuccess = true
                     } else {

@@ -113,7 +113,7 @@ fun FirstLaunchColorPicker(onPick: (BellPalette) -> Unit) {
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     BellPalette.entries.forEach { palette ->
-                        Swatch(palette, palette == highlighted, 36.dp) { highlighted = palette }
+                        Swatch(palette, palette == highlighted, 30.dp) { highlighted = palette }
                     }
                 }
             }

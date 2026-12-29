@@ -20,7 +20,7 @@ class ChatSessionStore(context: Context) {
             val array = JSONArray(prefs.getString("${kind}_turns", "[]"))
             List(array.length()) { i ->
                 val o = array.getJSONObject(i)
-                ChatTurn(fromUser = o.getBoolean("me"), text = o.getString("text"))
+            ChatTurn(fromUser = o.getBoolean("me"), text = o.getString("text"), who = o.optString("who"))
             }
         } catch (_: Exception) {
             emptyList()
@@ -30,7 +30,7 @@ class ChatSessionStore(context: Context) {
     fun save(kind: String, turns: List<ChatTurn>, now: Long = System.currentTimeMillis()) {
         val array = JSONArray()
         turns.takeLast(MAX_TURNS).forEach { t ->
-            array.put(JSONObject().put("me", t.fromUser).put("text", t.text))
+            array.put(JSONObject().put("me", t.fromUser).put("text", t.text).put("who", t.who))
         }
         prefs.edit()
             .putString("${kind}_turns", array.toString())

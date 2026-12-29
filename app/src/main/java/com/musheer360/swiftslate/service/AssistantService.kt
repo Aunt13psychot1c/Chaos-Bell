@@ -523,6 +523,8 @@ class AssistantService : AccessibilityService() {
             val thisJob = coroutineContext[Job]
             val originalText = text
             var spinnerJob: Job? = null
+                        // Set once the spinner has written to the field; until then there is nothing to restore.
+            var fieldWasAltered = false
             try {
                 val outcome = withTimeout(90_000) {
                     runTextCommand(
@@ -530,13 +532,21 @@ class AssistantService : AccessibilityService() {
                         command.prompt, text,
                         answerMode = command.answerMode, forceSearch = command.forceSearch,
                         useSoul = command.useSoul
-                    ) { spinnerJob = startInlineSpinner(source, originalText) }
+                                        ) {
+                        // A long text gets a toast instead: see BigPaste.
+                        if (BigPaste.isBig(originalText)) {
+                            serviceScope.launch { showToast("Bell is thinking…") }
+                        } else {
+                            fieldWasAltered = true
+                            spinnerJob = startInlineSpinner(source, originalText)
+                        }
+                    }
                 }
                 // From the first attempt onward the field holds the spinner glyph instead of the
                 // user's text, so every outcome below starts by taking it back out. No spinner
                 // means no usable key was ever found and the field was never touched — a failed
                 // no-op write must not produce a "could not restore your text" prefix.
-                val fieldWasAltered = spinnerJob != null
+                
                 spinnerJob?.cancelAndJoin()
                 spinnerJob = null
 
@@ -559,7 +569,7 @@ class AssistantService : AccessibilityService() {
                         }
                     }
                     is CommandOutcome.Refusal -> {
-                        if (fieldWasAltered)replaceText(source, originalText)
+                         if (fieldWasAltered) replaceText(source, originalText)
                         performHapticFeedback(HapticFeedbackConstants.REJECT)
                
                     showToast(getString(R.string.error_safety_blocked))
@@ -581,7 +591,7 @@ class AssistantService : AccessibilityService() {
                 // matters more to the user than the timeout itself — say so rather than
                 // swallowing it (both strings already exist in every locale).
                 var restoreFailed = false
-                try { restoreFailed = !replaceText(source, originalText) } catch (_: Exception) { restoreFailed = true }
+                try { restoreFailed = fieldWasAltered && !replaceText(source, originalText) } catch (_: Exception) { restoreFailed = true }
                 showToast(
                     if (restoreFailed) getString(R.string.toast_restore_failed) + "\n" + getString(R.string.toast_request_timed_out)
                     else getString(R.string.toast_request_timed_out)
@@ -593,7 +603,7 @@ class AssistantService : AccessibilityService() {
                     // isProcessing as soon as it cancels, so a new command can start while this
                     // handler is still running under NonCancellable — and restoring the old text
                     // then would overwrite what the newer job has already written.
-                    if (currentJob === thisJob) {
+                    if (fieldWasAltered && currentJob === thisJob) {
                         try { replaceText(source, originalText) } catch (_: Exception) {}
                     }
                 }
@@ -604,7 +614,7 @@ class AssistantService : AccessibilityService() {
                 // restore-failure toast was destroyed microseconds later by the error toast
                 // below — making it unreadable. Combine them instead.
                 var restoreFailed = false
-                try { restoreFailed = !replaceText(source, originalText) } catch (_: Exception) { restoreFailed = true }
+                try { restoreFailed = fieldWasAltered && !replaceText(source, originalText) } catch (_: Exception) { restoreFailed = true }
                 val mapped = mapErrorMessage(e.message ?: "Unknown error")
                 showToast(if (restoreFailed) getString(R.string.toast_restore_failed) + "\n" + mapped else mapped)
             } finally {
@@ -679,7 +689,8 @@ class AssistantService : AccessibilityService() {
             try {
                 val memory = BellMemory(this@AssistantService)
                 val souls = withContext(Dispatchers.IO) { SoulLibrary.load(this@AssistantService) }
-                when (val pick = souls.resolve(precedingText, memory)) {
+                val (pick, leftover) = souls.resolveAtEnd(precedingText, memory)
+                when (pick) {
                     is SoulLibrary.Switch.Status -> {
                         replaceText(source, precedingText)
                         showToast("On now: ${souls.nowLine(memory)}  ·  Try: ${souls.choices(memory)}")
@@ -690,7 +701,7 @@ class AssistantService : AccessibilityService() {
                             showToast("Shelf's full (${BellMemory.MAX_SHELF} souls). Save or delete one in Soul & Ping first, so your current soul isn't lost.")
                             return@launch
                         }
-                        if (replaceText(source, "")) {
+                        if (replaceText(source, leftover)) {
                             lastOriginalText = precedingText
                             lastUndoSourceId = sourceId(source)
                         }
@@ -942,6 +953,10 @@ class AssistantService : AccessibilityService() {
             if (settledText == newText) {
                 scheduleTextVerification(source, newText)
                 return@withContext true // Text persisted late
+            }
+                        val showingHint = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && source.isShowingHintText
+            if (BigPaste.wasTaken(newText, settledText, showingHint)) {
+                return@withContext true // The app lifted it out as an attachment; don't send it twice
             }
             // Text didn't persist, fall through to clipboard fallback
         }

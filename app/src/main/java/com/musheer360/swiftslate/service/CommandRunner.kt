@@ -97,6 +97,10 @@ suspend fun runTextCommand(
     // Every few real conversation messages (not Ping's background check-ins) carry the attention
     // Ping, where Bell decides what to keep in her heart with [[remember: ...]] lines.
     val attentionPing = memory != null && remember && memory.nextTurnIsPing()
+        // Who is answering this one, saved with the reply so another soul never thinks it was theirs.
+    val who = if (memory != null && useSoul) SoulLibrary.load(context).displayName(memory) else "Bell"
+    // A swap nobody asked for shows up here first, so it gets written down before anyone answers.
+    memory?.noteSwap(SoulLibrary.load(context).displayName(memory), "nobody swapped on purpose, noticed at reply time")
     val fullPrompt = if (memory != null) {
         // Whichever soul is on (Bell, Mary, Jake, Stan or the user's own) speaks for this answer.
         val block = if (useSoul) {
@@ -174,7 +178,8 @@ suspend fun runTextCommand(
             }
             // Short-term memory is text only; a note keeps follow-ups making sense.
             val asked = rememberAs ?: text
-            if (remember) memory?.remember(if (image != null) "[sent a picture] $asked" else asked, replyText)
+                        memory?.scan("REPLY · really on: $who · asked: " + (rememberAs ?: text).take(60) + " · said: " + replyText.take(140))
+            if (remember) memory?.remember(if (image != null) "[sent a picture] $asked" else asked, replyText, who)
             return CommandOutcome.Success(outputText)
         }
 

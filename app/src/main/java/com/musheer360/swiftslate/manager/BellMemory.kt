@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Bell's small memory, used only by the answer-mode commands (?talk, ?huh, ?search):
@@ -35,6 +38,18 @@ class BellMemory(private val prefs: SharedPreferences, private val clock: () -> 
         private const val KEY_SOUL_NAME = "soul_custom_name"
         private const val KEY_KNOB_PREFIX = "soul_knob_"
         private const val KEY_SHELF = "soul_shelf"
+        private const val KEY_SWAP_LOG = "soul_swap_log"
+        private const val KEY_SCANNER = "soul_scanner"
+        private const val KEY_LAST_WHO = "soul_last_who"
+        private const val KEY_LAST_NAME = "soul_last_name"
+        /** Swaps kept in the log the souls can see, and how many of them go to the AI. */
+        const val MAX_SWAP_LOG = 30
+        const val SWAPS_SHOWN_TO_AI = 8
+        /** Lines kept in the scanner, the log only the user sees. */
+        const val MAX_SCANNER = 200
+
+        /** "Dec 29, 4:37 AM", in the phone's own time zone. */
+        fun stamp(time: Long): String = SimpleDateFormat("MMM d, h:mm a", Locale.US).format(Date(time))
         /** How many of the user's own souls can sit on the shelf at once. */
         const val MAX_SHELF = 5
         const val MAX_SOUL_NAME_CHARS = 30
@@ -192,7 +207,63 @@ class BellMemory(private val prefs: SharedPreferences, private val clock: () -> 
     @Synchronized fun removeFromShelf(name: String) =
         saveShelf(shelf().filterNot { it.name.equals(name, ignoreCase = true) })
 
-    private data class Exchange(val time: Long, val asked: String, val answered: String)
+    /** One line in the swap log or the scanner. */
+    data class LogEntry(val time: Long, val text: String)
+
+    /** Who is on, as a key that changes whenever the soul does (saved souls count by name). */
+    private fun whoKey(): String {
+        val active = activeSoul.orEmpty()
+        val custom = active == SoulLibrary.CUSTOM_ID || (active.isEmpty() && soul.isNotBlank())
+        return if (custom) "custom:" + customSoulName.trim().lowercase() else active
+    }
+
+    private fun readLog(key: String): List<LogEntry> {
+        val raw = try { prefs.getString(key, "[]") ?: "[]" } catch (_: Exception) { "[]" }
+        val arr = try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            o.optString("x").takeIf { it.isNotBlank() }?.let { LogEntry(o.optLong("t"), it) }
+        }
+    }
+
+    private fun appendLog(key: String, text: String, max: Int) {
+        val arr = JSONArray()
+        (readLog(key) + LogEntry(clock(), text)).takeLast(max).forEach { arr.put(JSONObject().put("t", it.time).put("x", it.text)) }
+        prefs.edit().putString(key, arr.toString()).apply()
+    }
+
+    /**
+     * Writes a swap down if the soul changed since the last check. [how] says what did it
+     * (typed ?soul, a tap, a backup); a change first noticed at reply time means nothing the
+     * app knows about did it, which is exactly the one worth looking into. The very first
+     * check only starts the record. Returns whether a swap was written.
+     */
+    @Synchronized fun noteSwap(nowName: String, how: String): Boolean {
+        val key = whoKey()
+        val lastKey = try { prefs.getString(KEY_LAST_WHO, null) } catch (_: Exception) { null }
+        val lastName = try { prefs.getString(KEY_LAST_NAME, null) } catch (_: Exception) { null }
+        prefs.edit().putString(KEY_LAST_WHO, key).putString(KEY_LAST_NAME, nowName).apply()
+        if (lastKey == null || lastKey == key) return false
+        val line = "${lastName ?: "?"} → $nowName ($how)"
+        appendLog(KEY_SWAP_LOG, line, MAX_SWAP_LOG)
+        appendLog(KEY_SCANNER, "SWAP: $line", MAX_SCANNER)
+        return true
+    }
+
+    /** Catches the record up without writing a swap (renaming My Soul isn't a swap). */
+    @Synchronized fun syncSwap(nowName: String) {
+        prefs.edit().putString(KEY_LAST_WHO, whoKey()).putString(KEY_LAST_NAME, nowName).apply()
+    }
+
+    /** The log the souls can see: every swap, oldest first. */
+    fun swapLog(): List<LogEntry> = readLog(KEY_SWAP_LOG)
+
+    /** The scanner: only the user sees it. The AI never reads it. */
+    fun scanner(): List<LogEntry> = readLog(KEY_SCANNER)
+
+    @Synchronized fun scan(text: String) = appendLog(KEY_SCANNER, text.replace(Regex("\\s+"), " ").trim(), MAX_SCANNER)
+
+    private data class Exchange(val time: Long, val asked: String, val answered: String, val who: String = "")
 
     private fun loadHistory(): List<Exchange> {
         val raw = try { prefs.getString(KEY_HISTORY, "[]") ?: "[]" } catch (_: Exception) { "[]" }
@@ -200,19 +271,19 @@ class BellMemory(private val prefs: SharedPreferences, private val clock: () -> 
         val now = clock()
         return (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
-            Exchange(o.optLong("t"), o.optString("q"), o.optString("a"))
+            Exchange(o.optLong("t"), o.optString("q"), o.optString("a"), o.optString("who"))
         }.filter { now - it.time < MEMORY_TTL_MS }
     }
 
     private fun saveHistory(history: List<Exchange>) {
         val arr = JSONArray()
-        history.forEach { arr.put(JSONObject().put("t", it.time).put("q", it.asked).put("a", it.answered)) }
+        history.forEach { arr.put(JSONObject().put("t", it.time).put("q", it.asked).put("a", it.answered).put("who", it.who)) }
         prefs.edit().putString(KEY_HISTORY, arr.toString()).apply()
     }
 
     /** Remembers one answer-mode exchange, keeping only the newest few. */
-    @Synchronized fun remember(asked: String, answered: String) {
-        val history = loadHistory() + Exchange(clock(), asked.take(MAX_TEXT_CHARS), answered.take(MAX_TEXT_CHARS))
+    @Synchronized fun remember(asked: String, answered: String, who: String = "") {
+        val history = loadHistory() + Exchange(clock(), asked.take(MAX_TEXT_CHARS), answered.take(MAX_TEXT_CHARS), who)
         saveHistory(history.takeLast(MAX_EXCHANGES))
     }
 
@@ -290,10 +361,16 @@ class BellMemory(private val prefs: SharedPreferences, private val clock: () -> 
             heart.forEach { sb.append("- ").append(it.text).append('\n') }
             sb.append('\n')
         }
+        val swaps = swapLog().takeLast(SWAPS_SHOWN_TO_AI)
+        if (swaps.isNotEmpty()) {
+            sb.append("Soul swap log. The app writes down every time the soul changes, and the user can see this list:\n")
+            swaps.forEach { sb.append("- ").append(stamp(it.time)).append(": ").append(it.text).append('\n') }
+            sb.append('\n')
+        }
         val history = loadHistory()
         if (history.isNotEmpty()) {
-            sb.append("Recent conversation with the user, oldest first. Use it only if the new text follows on from it:\n")
-            history.forEach { sb.append("User: ").append(it.asked).append('\n').append(speaker).append(": ").append(it.answered).append('\n') }
+            sb.append("Recent conversation with the user, oldest first. Use it only if the new text follows on from it. The user switches between souls and you all share this chat. Each reply is signed by the soul who said it. Only replies signed $speaker are yours. If asked how you know something and it is not written here, say you don't know:\n")
+            history.forEach { sb.append("User: ").append(it.asked).append('\n').append(it.who.ifEmpty { speaker }).append(": ").append(it.answered).append('\n') }
             sb.append('\n')
         }
         return sb.toString()

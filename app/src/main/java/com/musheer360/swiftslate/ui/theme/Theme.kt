@@ -10,6 +10,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
@@ -80,7 +81,7 @@ internal fun ColorScheme.withAccent(palette: BellPalette, darkTheme: Boolean): C
     val accent = (if (darkTheme) palette.darkAccent else palette.lightAccent) ?: return this
     return copy(
         primary = accent,
-        onPrimary = if (darkTheme) Color(0xFF000000) else Color(0xFFFFFFFF),
+            onPrimary = if (accent.luminance() > 0.18f) Color(0xFF000000) else Color(0xFFFFFFFF),
         // A faint wash of the accent for the selected tab's pill and similar containers.
         primaryContainer = lerp(surface, accent, 0.22f),
         onPrimaryContainer = onSurface

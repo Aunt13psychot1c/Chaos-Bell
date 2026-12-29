@@ -30,7 +30,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 /** One line of the popup's follow-up chat. */
-data class ChatTurn(val fromUser: Boolean, val text: String)
+data class ChatTurn(val fromUser: Boolean, val text: String, val who: String = "")
 
 sealed interface UiState {
     /**
@@ -287,7 +287,7 @@ class ProcessTextViewModel(
         val transcript = buildString {
             append(speaker).append(": ").append(firstAnswer).append("\n")
             chat.dropLast(1).forEach { t ->
-                append(if (t.fromUser) "Me: " else "$speaker: ").append(t.text).append("\n")
+            append(if (t.fromUser) "Me: " else "${t.who.ifEmpty { speaker }}: ").append(t.text).append("\n")
             }
         }.takeLast(MAX_CHAT_CONTEXT_CHARS)
         val background = when {
@@ -317,7 +317,7 @@ class ProcessTextViewModel(
                 val base = _uiState.value as? UiState.Preview ?: current
                 when (outcome) {
                     is CommandOutcome.Success -> {
-                        val updated = chat + ChatTurn(fromUser = false, text = outcome.text)
+                val updated = chat + ChatTurn(fromUser = false, text = outcome.text, who = speaker)
                         if (selection.chatMode) {
                             try { withContext(Dispatchers.IO) { chatStore.save(chatKind, updated) } }
                             catch (e: Exception) { Log.w(TAG, "saving chat failed", e) }
