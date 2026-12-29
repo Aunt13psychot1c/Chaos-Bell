@@ -89,9 +89,28 @@ fun PingScreen(onClose: () -> Unit) {
     val heart = remember(refresh) { memory.heart().reversed() }
     val log = remember(refresh) { store.log().reversed() }
     val reminders = remember(refresh) { store.reminders() }
+    val swaps = remember(refresh) { memory.swapLog().reversed() }
+    val scanner = remember(refresh) { memory.scanner().reversed().take(60) }
+    fun noted(how: String) = memory.noteSwap(souls.displayName(memory), how)
 
     // The activity log fills in from the background, so keep it fresh while this is open.
     LaunchedEffect(Unit) { while (true) { delay(5_000); refresh++ } }
+    // ?soul in another app can swap souls while this screen is open. Catch up, so the box never
+    // shows one soul while another is on (and typing never writes the old one over the new one).
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(500)
+            val nowOn = souls.activeId(memory)
+            if (nowOn != activeSoul || memory.customSoulName != customName || memory.soul != soul) {
+                activeSoul = nowOn
+                soul = memory.soul
+                customName = memory.customSoulName
+                knobs = SoulLibrary.KNOBS.associateWith { memory.knob(it) }
+                dial = memory.soulDial
+                shelf = memory.shelf()
+            }
+        }
+    }
 
     Dialog(
         onDismissRequest = onClose,
@@ -114,14 +133,14 @@ fun PingScreen(onClose: () -> Unit) {
                     Hint("Who's talking. Pick one for your mood and swap any time. They read it before every answer, in chat, ?talk and Ping. Quick swap from any app: type a name and ?soul, like jake ?soul.")
                     souls.regular.forEach { s ->
                         SoulOption("${s.emoji} ${s.name}", s.tagline, activeSoul == s.id) {
-                            activeSoul = s.id; memory.activeSoul = s.id
+                            activeSoul = s.id; memory.activeSoul = s.id; noted("tapped in Soul & Ping")
                         }
                     }
                     SoulOption(
                         "${SoulLibrary.CUSTOM_EMOJI} ${customName.trim().ifEmpty { SoulLibrary.DEFAULT_CUSTOM_NAME }}",
                         "Write your own, or just set the knobs",
                         activeSoul == SoulLibrary.CUSTOM_ID
-                    ) { activeSoul = SoulLibrary.CUSTOM_ID; memory.activeSoul = SoulLibrary.CUSTOM_ID }
+                    ) { activeSoul = SoulLibrary.CUSTOM_ID; memory.activeSoul = SoulLibrary.CUSTOM_ID; noted("tapped in Soul & Ping") }
 
                     // 📚 The shelf: up to five of the user's own souls, tap one to put it on.
                     if (shelf.isNotEmpty()) {
@@ -137,6 +156,7 @@ fun PingScreen(onClose: () -> Unit) {
                                             customName = memory.customSoulName
                                             knobs = SoulLibrary.KNOBS.associateWith { memory.knob(it) }
                                             activeSoul = SoulLibrary.CUSTOM_ID
+                                            noted("tapped on the shelf")
                                             shelfMessage = null
                                         } else {
                                             shelfMessage = "Shelf's full. Your soul in the box isn't saved yet, so delete one first to keep it safe."
@@ -170,7 +190,7 @@ fun PingScreen(onClose: () -> Unit) {
                             Hint("Not responsible for loud outbursts of laughter that wake everyone up at 3 am. Why are you up at 3 am?")
                             souls.vault.forEach { s ->
                                 SoulOption("${s.emoji} ${s.name}", s.tagline, activeSoul == s.id) {
-                                    activeSoul = s.id; memory.activeSoul = s.id
+                                    activeSoul = s.id; memory.activeSoul = s.id; noted("tapped in the Chaos Vault")
                                 }
                             }
                         }
@@ -188,7 +208,7 @@ fun PingScreen(onClose: () -> Unit) {
                     } else {
                         OutlinedTextField(
                             value = customName,
-                            onValueChange = { customName = it.take(BellMemory.MAX_SOUL_NAME_CHARS); memory.customSoulName = customName },
+                            onValueChange = { customName = it.take(BellMemory.MAX_SOUL_NAME_CHARS); memory.customSoulName = customName; memory.syncSwap(souls.displayName(memory)) },
                             label = { Text("Name") },
                             placeholder = { Text(SoulLibrary.DEFAULT_CUSTOM_NAME) },
                             singleLine = true,
@@ -223,6 +243,7 @@ fun PingScreen(onClose: () -> Unit) {
                                 soul = ""
                                 customName = ""
                                 knobs = SoulLibrary.KNOBS.associateWith { null }
+                                noted("Start a new soul")
                                 shelfMessage = "✨ Fresh box. Your last one is safe on the shelf."
                             } else {
                                 shelfMessage = "Shelf's full (${BellMemory.MAX_SHELF}). Delete one first so this soul isn't lost."
@@ -232,6 +253,28 @@ fun PingScreen(onClose: () -> Unit) {
                         Hint("Save keeps this soul on your shelf (same name updates it). Start a new soul saves this one first, then gives you an empty box.")
                     }
                     shelfMessage?.let { Hint(it) }
+                }
+
+                Section("📒 Swap log") {
+                    Hint("Every time the soul changes: who, when and how. The souls can see this one, so they know we're keeping track.")
+                    if (swaps.isEmpty()) Hint("No swaps yet.")
+                    swaps.forEach { e ->
+                        Column(Modifier.padding(vertical = 4.dp)) {
+                            Text(BellMemory.stamp(e.time), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(e.text, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                }
+
+                Section("🔍 Scanner") {
+                    Hint("Only you see this. The AI never reads it. Who was really on for every reply, plus every swap. If something feels off, look here. \"noticed at reply time\" means nobody swapped on purpose.")
+                    if (scanner.isEmpty()) Hint("Nothing yet.")
+                    scanner.forEach { e ->
+                        Column(Modifier.padding(vertical = 4.dp)) {
+                            Text(BellMemory.stamp(e.time), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(e.text, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
                 }
 
                 Section("💗 Heart") {
@@ -294,129 +337,3 @@ fun PingScreen(onClose: () -> Unit) {
                     Slider(
                         value = intervalIndex.toFloat(),
                         onValueChange = { intervalIndex = it.toInt() },
-                        onValueChangeFinished = { store.intervalMinutes = INTERVALS[intervalIndex]; PingScheduler.apply(context) },
-                        valueRange = 0f..(INTERVALS.size - 1).toFloat(),
-                        steps = INTERVALS.size - 2
-                    )
-                    Text("Active hours: ${hour(startHour.toInt())} to ${hour(endHour.toInt())}", fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
-                    RangeSlider(
-                        value = startHour..endHour,
-                        onValueChange = { startHour = it.start; endHour = it.endInclusive },
-                        onValueChangeFinished = { store.startHour = startHour.toInt(); store.endHour = endHour.toInt() },
-                        valueRange = 0f..24f,
-                        steps = 23
-                    )
-                    Hint("Each check-in uses your AI key once, like one ?talk. Android may run it a few minutes late to save battery.")
-                    OutlinedTextField(
-                        value = prompt,
-                        onValueChange = { prompt = it.take(PingStore.MAX_PROMPT_CHARS); store.prompt = prompt },
-                        label = { Text("What a check-in tells Bell") },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp)
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = { store.prompt = ""; prompt = store.prompt }) { Text("Reset to default") }
-                    }
-                    Button(
-                        onClick = { PingScheduler.runNow(context); refresh++ },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                    ) { Text("🔔 Check in now (test it)") }
-                }
-
-                Section("📜 What check-ins did") {
-                    if (log.isEmpty()) Hint("Nothing yet. Tap Check in now to try it.")
-                    log.take(15).forEach { e ->
-                        Column(Modifier.padding(vertical = 4.dp)) {
-                            Text("${e.status.badge} ${time(e.time)}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                                color = if (e.status == PingStore.Status.FAIL) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(e.text, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
-                        }
-                    }
-                }
-
-                Section("⏰ Reminders") {
-                    Hint("Ask Bell in Chat or with ?talk, like \"remind me at 3pm to take my meds\". She'll pop up a notification then.")
-                    if (reminders.isEmpty()) Hint("No reminders set.")
-                    reminders.forEach { r ->
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.weight(1f)) {
-                                Text(time(r.atMillis), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                                Text(r.text, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
-                            }
-                            TextButton(onClick = { PingScheduler.cancelReminder(context, r.id); refresh++ }) { Text("🗑️") }
-                        }
-                    }
-                }
-
-                OutlinedButton(
-                    onClick = onClose,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                ) { Text("Close") }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
-    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            content()
-        }
-    }
-}
-
-/** One soul to pick: lit up when it's the one talking. */
-@Composable
-private fun SoulOption(title: String, tagline: String, selected: Boolean, onClick: () -> Unit) {
-    val content: @Composable () -> Unit = {
-        Column(Modifier.fillMaxWidth()) {
-            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            if (tagline.isNotBlank()) Text(tagline, fontSize = 13.sp)
-        }
-    }
-    if (selected) Button(onClick = onClick, modifier = Modifier.fillMaxWidth()) { content() }
-    else OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) { content() }
-}
-
-/**
- * Low / middle / high as three buttons. [selected] is "low", "middle", "high" or null. With
- * [allowOff], tapping the lit one again hands back null (switched off).
- */
-@Composable
-private fun LevelRow(labels: List<String>, selected: String?, allowOff: Boolean = false, onPick: (String?) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-        SoulLibrary.LEVELS.forEachIndexed { i, level ->
-            val lit = selected == level
-            val click = { onPick(if (lit && allowOff) null else level) }
-            val pad = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
-            val text: @Composable () -> Unit = {
-                Text(labels.getOrElse(i) { level }, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 2)
-            }
-            if (lit) Button(onClick = click, contentPadding = pad, modifier = Modifier.weight(1f)) { text() }
-            else OutlinedButton(onClick = click, contentPadding = pad, modifier = Modifier.weight(1f)) { text() }
-        }
-    }
-}
-
-@Composable
-private fun Hint(text: String) {
-    Text(text, fontSize = 14.sp, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-private fun label(minutes: Int) = when {
-    minutes < 60 -> "$minutes minutes"
-    minutes == 60 -> "hour"
-    else -> "${minutes / 60} hours"
-}
-
-private fun hour(h: Int) = when (h) {
-    0, 24 -> "midnight"
-    12 -> "noon"
-    in 1..11 -> "$h AM"
-    else -> "${h - 12} PM"
-}
-
-private fun time(millis: Long) = SimpleDateFormat("EEE MMM d, h:mm a", Locale.US).format(Date(millis))
