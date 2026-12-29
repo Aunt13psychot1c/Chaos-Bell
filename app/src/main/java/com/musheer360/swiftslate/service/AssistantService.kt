@@ -571,7 +571,8 @@ class AssistantService : AccessibilityService() {
                     is CommandOutcome.Refusal -> {
                          if (fieldWasAltered) replaceText(source, originalText)
                         performHapticFeedback(HapticFeedbackConstants.REJECT)
-                        showToast(getString(R.string.error_safety_blocked))
+               
+                    showToast(getString(R.string.error_safety_blocked))
                     }
                     // Nothing was sent, so there is nothing to restore.
                     is CommandOutcome.Unavailable -> showToast(outcome.message)
