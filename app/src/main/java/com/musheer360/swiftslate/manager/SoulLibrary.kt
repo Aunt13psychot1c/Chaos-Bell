@@ -161,10 +161,27 @@ object SoulLibrary {
         }
 
         /**
+         * Like [resolve], but for a box that still has an old chat in it: when the whole text
+         * isn't a soul, looks at just the last few words before ?soul. Returns the switch and
+         * the text to leave in the box.
+         */
+        fun resolveAtEnd(text: String, memory: BellMemory): Pair<Switch, String> {
+            val whole = resolve(text, memory)
+            if (whole !is Switch.Unknown) return whole to ""
+            val words = Regex("\\S+").findAll(text).toList()
+            for (n in minOf(4, words.size - 1) downTo 1) {
+                val start = words[words.size - n].range.first
+                val pick = resolve(text.substring(start), memory)
+                if (pick is Switch.Change) return pick to text.substring(0, start).trimEnd()
+            }
+            return whole to text
+        }
+
+        /**
          * Saves a [Switch.Change]. Returns false, changing nothing, when a saved soul couldn't
          * be loaded because the My Soul box holds an unsaved one and the shelf is full.
          */
-        fun apply(change: Switch.Change, memory: BellMemory): Boolean {
+        fun apply(change: Switch.Change, memory: BellMemory, how: String = "typed ?soul"): Boolean {
             val id = change.soulId
             if (id != null && id.startsWith(SHELF_PREFIX)) {
                 if (!memory.loadFromShelf(id.removePrefix(SHELF_PREFIX))) return false
@@ -172,6 +189,7 @@ object SoulLibrary {
                 memory.activeSoul = id
             }
             change.level?.let { memory.soulDial = it }
+            memory.noteSwap(displayName(memory), how)
             return true
         }
 
