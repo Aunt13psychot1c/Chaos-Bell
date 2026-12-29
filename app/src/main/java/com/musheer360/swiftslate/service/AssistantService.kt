@@ -569,7 +569,7 @@ class AssistantService : AccessibilityService() {
                         }
                     }
                     is CommandOutcome.Refusal -> {
-                         if (fieldWasAltered) replaceText(source, originalText))
+                         if (fieldWasAltered) replaceText(source, originalText)
                         performHapticFeedback(HapticFeedbackConstants.REJECT)
                         showToast(getString(R.string.error_safety_blocked))
                     }
